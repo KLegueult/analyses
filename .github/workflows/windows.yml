@@ -21,6 +21,8 @@ jobs:
       - name: Vérifier le lanceur
         shell: cmd
         run: call Lancer-Analyses.cmd --help
+      - name: Démarrer Analyses et vérifier l’accueil en HTTP
+        run: python -B tests/windows_live_smoke.py --startup-only
       - name: Vérifier la lecture des fichiers
         run: python -B -m unittest discover -s tests -p test_windows_file_access.py -v
       - name: Vérifier le brouillon rattaché à Protocoles
