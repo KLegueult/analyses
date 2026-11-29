@@ -6,10 +6,12 @@ import json
 import socket
 import sqlite3
 import sys
+import webbrowser
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryFile
+from threading import Thread
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
 
@@ -360,12 +362,20 @@ class LocalHTTPServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+def open_in_browser(address):
+    try:
+        webbrowser.open(address)
+    except (OSError, ValueError, webbrowser.Error):
+        pass
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=4183)
     parser.add_argument("--protocoles", type=Path,
                         default=APP_ROOT.parent / "Protocoles")
     parser.add_argument("--database", type=Path, default=APP_ROOT / "donnees" / "analyses.sqlite3")
+    parser.add_argument("--ouvrir-navigateur", action="store_true", help="Ouvrir Analyses dans le navigateur par défaut.")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("Le port doit être compris entre 1 et 65535.")
@@ -379,7 +389,9 @@ def main():
             try:
                 with urlopen(address + "api/health", timeout=2) as response:
                     if json.load(response).get("app") == APP_ID:
-                        print("Analyses est déjà ouvert sur", address)
+                        print("Analyses est déjà ouvert sur", address, flush=True)
+                        if args.ouvrir_navigateur:
+                            open_in_browser(address)
                         return
             except (OSError, ValueError, AttributeError):
                 pass
@@ -388,8 +400,10 @@ def main():
         args.database.parent.mkdir(parents=True, exist_ok=True)
         app = Application(args.database, args.protocoles)
         server.RequestHandlerClass = partial(Handler, application=app)
-        print(f"Analyses est prêt. Ouvrez {address} dans le navigateur interne.", flush=True)
+        print(f"Analyses est prêt. Ouvrez {address} dans votre navigateur.", flush=True)
         print("Gardez cette fenêtre ouverte. Ctrl+C arrête l’atelier.", flush=True)
+        if args.ouvrir_navigateur:
+            Thread(target=open_in_browser, args=(address,), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

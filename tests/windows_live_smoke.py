@@ -23,18 +23,18 @@ TEXT_REVISION = "Texte fictif révisé."
 FIGURE_ID = "a001/e002/f001"
 
 
-def request(port, route, body=None):
+def request(port, route, body=None, method=None):
     connection = HTTPConnection("127.0.0.1", port, timeout=3)
     try:
         connection.request(
-            "GET" if body is None else "PUT",
+            method or ("GET" if body is None else "PUT"),
             route,
             None if body is None else json.dumps(body).encode("utf-8"),
             {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"},
         )
         response = connection.getresponse()
         payload = response.read()
-        assert response.status == 200, (route, response.status, payload[:500])
+        assert response.status == (201 if method == "POST" else 200), (route, response.status, payload[:500])
         if response.headers.get_content_type() == "application/json":
             return json.loads(payload)
         return payload
@@ -79,14 +79,14 @@ def stop_server(process):
 
 
 @contextmanager
-def server(temporary, sources, database):
+def server(temporary, sources, database, application=ROOT, environment=None):
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
     args = ["--port", str(port), "--protocoles", str(sources), "--database", str(database)]
     if os.name == "nt":
         # cmd.exe /s enlève les guillemets extérieurs et conserve ceux des chemins.
-        command = (f'cmd.exe /d /s /c ""{ROOT / "Lancer-Analyses.cmd"}" '
+        command = (f'cmd.exe /d /s /c ""{application / "Lancer-Analyses.cmd"}" '
                    f'--port {port} --protocoles "{sources}" --database "{database}""')
     elif sys.platform == "darwin":
         command = [str(ROOT / "Lancer-Analyses.command"), *args]
@@ -95,7 +95,8 @@ def server(temporary, sources, database):
     log = temporary / "serveur.log"
     try:
         with log.open("wb") as output:
-            process = subprocess.Popen(command, cwd=temporary, stdout=output, stderr=subprocess.STDOUT)
+            process = subprocess.Popen(command, cwd=temporary, env=environment,
+                                       stdout=output, stderr=subprocess.STDOUT)
             try:
                 wait_for_server(process, port)
                 yield port
@@ -106,10 +107,10 @@ def server(temporary, sources, database):
         raise
 
 
-def check_home(port, database, project_ids):
+def check_home(port, database, project_ids, application=ROOT):
     html = request(port, "/")
     assert b"<main" in html and b'id="workspace"' in html and b'src="/app.js"' in html
-    assert request(port, "/app.js") == (ROOT / "web" / "app.js").read_bytes()
+    assert request(port, "/app.js") == (application / "web" / "app.js").read_bytes()
     workspace = request(port, "/api/workspace")
     assert workspace["catalogAvailable"] and {row["id"] for row in workspace["catalog"]} == project_ids
     assert database.is_file(), database
@@ -153,6 +154,50 @@ def source_snapshot(root):
     return {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
 
 
+def check_portable(application):
+    assert sys.platform == "win32", "La recette portable exige Windows."
+    runtime = application / "python" / "python.exe"
+    with TemporaryDirectory(prefix="recette Analyses ") as folder:
+        temporary = Path(folder)
+        sources = temporary / "Protocoles fictifs"
+        database = temporary / "Base fictive" / "analyses.sqlite3"
+        write_output_fixture(sources)
+        subprocess.run([str(runtime), "-B", "-c",
+                        "import sys, sqlite3, lzma, ctypes; from zoneinfo import ZoneInfo; "
+                        "assert sys.flags.isolated and ZoneInfo('Europe/Paris').key == 'Europe/Paris'"],
+                       cwd=temporary, check=True, timeout=10)
+        browser = temporary / "navigateur.py"
+        marker = browser.with_suffix(".url")
+        browser.write_text(
+            "from pathlib import Path\n"
+            "import sys\n"
+            "from urllib.request import urlopen\n"
+            "with urlopen(sys.argv[1], timeout=10) as response:\n"
+            "    assert b'<main' in response.read()\n"
+            "pending = Path(__file__).with_suffix('.tmp')\n"
+            "pending.write_text(sys.argv[1], encoding='ascii')\n"
+            "pending.replace(Path(__file__).with_suffix('.url'))\n",
+            encoding="utf-8",
+        )
+        environment = {**os.environ, "BROWSER": f'"{runtime.as_posix()}" -B "{browser.as_posix()}" %s'}
+        with server(temporary, sources, database, application, environment) as port:
+            check_home(port, database, {PROJECT_ID}, application)
+            deadline = monotonic() + 15
+            while not marker.is_file() and monotonic() < deadline:
+                sleep(0.1)
+            assert marker.read_text(encoding="ascii") == f"http://127.0.0.1:{port}/"
+            project = request(port, "/api/projects", {"title": "Projet portable fictif"}, "POST")
+            analysis = request(port, "/api/analyses",
+                               {"projectId": project["id"], "title": "Analyse portable fictive"}, "POST")
+            route = "/api/report?" + urlencode({"projectId": project["id"], "analysisId": analysis["id"]})
+            report = request(port, route)
+            report["sections"]["objectif"] = "Vérifier la sauvegarde du brouillon portable."
+            assert request(port, route, report)["revision"] == 1
+        with server(temporary, sources, database, application, environment) as port:
+            assert request(port, route)["sections"]["objectif"] == report["sections"]["objectif"]
+    print("Portable Windows : Python embarqué, accueil ouvert et brouillon retrouvé après redémarrage.")
+
+
 def run(startup_only):
     with TemporaryDirectory(prefix="recette Analyses ") as folder:
         temporary = Path(folder)
@@ -188,4 +233,9 @@ def run(startup_only):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--startup-only", action="store_true")
-    run(parser.parse_args().startup_only)
+    parser.add_argument("--portable", type=Path)
+    arguments = parser.parse_args()
+    if arguments.portable:
+        check_portable(arguments.portable.resolve())
+    else:
+        run(arguments.startup_only)

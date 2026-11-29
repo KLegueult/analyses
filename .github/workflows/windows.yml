@@ -27,3 +27,21 @@ jobs:
         run: python -B -m unittest discover -s tests -p test_windows_file_access.py -v
       - name: Vérifier le brouillon rattaché à Protocoles
         run: python -B -m unittest discover -s tests -p test_published_editing.py -k workshop -v
+      - name: Assembler le ZIP portable
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/windows-portable'
+        run: python -B scripts/build_windows_portable.py Analyses-Windows-x64.zip
+      - name: Vérifier le ZIP portable extrait
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/windows-portable'
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "Analyses portable été"
+          Expand-Archive -LiteralPath Analyses-Windows-x64.zip -DestinationPath $destination
+          python -B tests/windows_live_smoke.py --portable (Join-Path $destination "Analyses")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          (Get-FileHash Analyses-Windows-x64.zip -Algorithm SHA256).Hash
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/windows-portable'
+        with:
+          name: Analyses-Windows-x64
+          path: Analyses-Windows-x64.zip
+          compression-level: 0
+          if-no-files-found: error
