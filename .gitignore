@@ -1,0 +1,7 @@
+donnees/
+*.sqlite*
+__pycache__/
+*.py[cod]
+.DS_Store
+.unlazy/
+.venv/

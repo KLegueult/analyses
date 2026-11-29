@@ -1,0 +1,27 @@
+name: Compatibilité Windows
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Installer les dépendances Windows
+        run: python -m pip install -r requirements-windows.txt
+      - name: Vérifier le lanceur
+        shell: cmd
+        run: call Lancer-Analyses.cmd --help
+      - name: Vérifier la lecture des fichiers
+        run: python -B -m unittest discover -s tests -p test_windows_file_access.py -v
+      - name: Vérifier le brouillon rattaché à Protocoles
+        run: python -B -m unittest discover -s tests -p test_published_editing.py -k workshop -v

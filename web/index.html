@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e8eaed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#242629" media="(prefers-color-scheme: dark)">
+  <title>Analyses · Projets</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/editor.css">
+  <link rel="stylesheet" href="/published-editor.css">
+  <script src="/published-editor.js" defer></script>
+  <script src="/method-planning.js" defer></script>
+  <script src="/method-review.js" defer></script>
+  <script src="/study-amont.js" defer></script>
+  <script src="/study-aval.js" defer></script>
+  <script src="/study-editor.js" defer></script>
+  <script src="/editor.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Aller au contenu</a>
+  <header class="app-header">
+    <button class="brand" id="brand-home" type="button" aria-label="Analyses, revenir aux projets">
+      <span class="brand-icon">
+        <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 3v16a1 1 0 0 0 1 1h16M8 15v-4m5 4V6m5 9V9"/>
+        </svg>
+      </span>
+      <span class="brand-text"><strong>Analyses</strong><small>Atelier de rédaction</small></span>
+    </button>
+    <nav class="header-nav" aria-label="Navigation principale">
+      <button id="nav-home" type="button">Projets</button>
+    </nav>
+  </header>
+  <main id="workspace" tabindex="-1">
+    <p class="load-message" role="status">Chargement des projets…</p>
+  </main>
+  <noscript>Activez JavaScript pour ouvrir l’éditeur d’analyses.</noscript>
+  <dialog id="project-dialog" aria-labelledby="form-title">
+    <form id="project-form">
+      <div class="dialog-heading"><h2 id="form-title"></h2><button type="button" class="dialog-close" aria-label="Fermer">×</button></div>
+      <div id="form-fields"></div>
+      <p id="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="quiet-button dialog-cancel">Annuler</button><button type="submit" class="primary-button" id="form-submit"></button></div>
+    </form>
+  </dialog>
+</body>
+</html>
